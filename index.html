@@ -1,0 +1,1566 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>放射腫瘤部自費批價作業系統</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Google Fonts (Noto Sans TC 與 Inter) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+        }
+        /* 自訂捲軸樣式 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* 列印樣式控制：只列印繳費單預覽區 */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #print-area, #print-area * {
+                visibility: visible;
+            }
+            #print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                padding: 20px;
+                background: white !important;
+                box-shadow: none !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 頂部免責聲明橫幅 -->
+    <div class="bg-amber-50 border-b border-amber-200 text-amber-800 px-4 py-2 text-xs sm:text-sm flex items-center justify-center gap-2 no-print">
+        <svg class="w-4 h-4 shrink-0 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+        <span class="font-medium">互動原型展示 — 資料皆為虛構測試資料，未連線院內系統。</span>
+    </div>
+
+    <!-- 主導覽列 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-3">
+                <!-- 系統標題 -->
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-[#1d4ed8] flex items-center justify-center text-white shadow-sm shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">放射腫瘤部自費批價作業系統</h1>
+                        <p class="text-[11px] text-slate-500">精簡工作台版（原型展示）</p>
+                    </div>
+                </div>
+
+                <!-- 精簡導覽頁籤 -->
+                <nav class="flex flex-wrap items-center gap-1.5" id="main-tabs">
+                    <button onclick="switchTab('weekly')" data-tab="weekly" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium transition-colors bg-[#1d4ed8] text-white shadow-sm">
+                        每週批價作業
+                    </button>
+                    <button onclick="switchTab('anomalies')" data-tab="anomalies" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium transition-colors text-slate-600 hover:bg-slate-100">
+                        異常查詢
+                        <span id="anomaly-badge" class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-red-100 text-red-700 font-semibold">3</span>
+                    </button>
+                    <button onclick="switchTab('slips')" data-tab="slips" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium transition-colors text-slate-600 hover:bg-slate-100">
+                        繳費單
+                        <span id="slip-badge" class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-emerald-100 text-emerald-700 font-semibold">1</span>
+                    </button>
+                    <button onclick="switchTab('codes')" data-tab="codes" class="tab-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-slate-500 border border-slate-200 hover:bg-slate-100" title="管理者設定">
+                        計價碼設定
+                    </button>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 no-print">
+
+        <!-- 訊息通知區 (取代 alert) -->
+        <div id="toast-container" class="fixed top-20 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+        <!-- ==================== 頁籤 1：每週批價作業 ==================== -->
+        <section id="view-weekly" class="space-y-5">
+            <!-- 統計 KPI 卡片 -->
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4" id="kpi-cards">
+                <!-- 由 JS 動態渲染 -->
+            </div>
+
+            <!-- 篩選與批次操作列 -->
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-4">
+            <!-- 篩選與批次操作列（精簡整合版） -->
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+                <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 max-w-2xl">
+                        <!-- 日期區間 -->
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">治療日期區間（週一至週六，可跨週）</label>
+                            <div class="flex items-center gap-1.5">
+                                <input type="date" id="filter-start" value="2026-12-28" onchange="applyDateRangeChange()" class="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <span class="text-slate-400">~</span>
+                                <input type="date" id="filter-end" value="2027-01-02" onchange="applyDateRangeChange()" class="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                        </div>
+                        <!-- 搜尋病歷號/姓名 -->
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">搜尋病歷號 / 姓名 / 計價碼</label>
+                            <input type="text" id="filter-search" oninput="renderWeeklyTable()" placeholder="輸入關鍵字..." class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+
+                    <!-- 隱藏狀態變數供既有函式使用 -->
+                    <select id="filter-status" onchange="renderWeeklyTable()" class="hidden">
+                        <option value="all">全部狀態</option>
+                        <option value="match">符合</option>
+                        <option value="consent_only">預估異常</option>
+                        <option value="record_only">預估缺漏</option>
+                        <option value="duplicate">資料重複</option>
+                        <option value="non_billable">不收費</option>
+                        <option value="billed">已開單</option>
+                    </select>
+
+                    <!-- 批次按鈕 -->
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <button onclick="batchConfirm()" class="px-3.5 py-1.5 rounded-lg text-sm font-medium bg-blue-50 text-[#1d4ed8] border border-blue-200 hover:bg-blue-100 transition-colors flex items-center gap-1.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                            批次確認
+                        </button>
+                        <button onclick="batchGenerateSlips()" class="px-3.5 py-1.5 rounded-lg text-sm font-medium bg-[#1d4ed8] text-white hover:bg-blue-800 shadow-sm transition-colors flex items-center gap-1.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            批次產生繳費單
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 狀態快速篩選膠囊（取代重複下拉選單與圖例） -->
+                <div class="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-100 text-xs" id="status-filter-pills">
+                    <button onclick="setStatusFilter('all')" data-status="all" class="status-pill px-2.5 py-1 rounded-full font-medium border bg-slate-800 text-white border-slate-800 transition-colors">全部</button>
+                    <button onclick="setStatusFilter('match')" data-status="match" class="status-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium border bg-white text-slate-600 border-slate-200 hover:bg-slate-50 transition-colors"><span class="w-2 h-2 rounded-full bg-blue-500"></span>符合</button>
+                    <button onclick="setStatusFilter('consent_only')" data-status="consent_only" class="status-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium border bg-white text-slate-600 border-slate-200 hover:bg-slate-50 transition-colors"><span class="w-2 h-2 rounded-full bg-[#b91c1c]"></span>預估異常</button>
+                    <button onclick="setStatusFilter('record_only')" data-status="record_only" class="status-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium border bg-white text-slate-600 border-slate-200 hover:bg-slate-50 transition-colors"><span class="w-2 h-2 rounded-full bg-[#c2410c]"></span>預估缺漏</button>
+                    <button onclick="setStatusFilter('duplicate')" data-status="duplicate" class="status-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium border bg-white text-slate-600 border-slate-200 hover:bg-slate-50 transition-colors"><span class="w-2 h-2 rounded-full bg-[#a16207]"></span>資料重複</button>
+                    <button onclick="setStatusFilter('non_billable')" data-status="non_billable" class="status-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium border bg-white text-slate-600 border-slate-200 hover:bg-slate-50 transition-colors"><span class="w-2 h-2 rounded-full bg-[#4b5563]"></span>不收費</button>
+                    <button onclick="setStatusFilter('billed')" data-status="billed" class="status-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium border bg-white text-slate-600 border-slate-200 hover:bg-slate-50 transition-colors"><span class="w-2 h-2 rounded-full bg-[#15803d]"></span>已開單</button>
+                </div>
+            </div>
+
+            <!-- 病人明細表格 -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                                <th class="p-3.5 w-10 text-center">
+                                    <input type="checkbox" id="select-all-weekly" onchange="toggleSelectAllWeekly(this)" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer">
+                                </th>
+                                <th class="p-3.5">病人資訊</th>
+                                <th class="p-3.5">技術名稱 / 計價碼</th>
+                                <th class="p-3.5 text-right">單價 (元)</th>
+                                <th class="p-3.5 text-center">天數 / 實作 / 計價</th>
+                                <th class="p-3.5 text-right">預估金額</th>
+                                <th class="p-3.5">比對狀態</th>
+                                <th class="p-3.5 text-center">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="weekly-table-body" class="divide-y divide-slate-200 text-sm">
+                            <!-- 由 JS 動態渲染 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 頁籤 2：異常資料查詢 ==================== -->
+        <section id="view-anomalies" class="hidden space-y-5">
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-bold text-slate-800">異常資料查詢與人工確認</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">異常資料須經人工確認並記錄處理結果，無法直接產生繳費單。</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label class="text-xs font-medium text-slate-600">類別篩選：</label>
+                    <select id="anomaly-filter" onchange="renderAnomaliesTable()" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="all">全部異常類別</option>
+                        <option value="consent_only">預估異常（紅）</option>
+                        <option value="record_only">預估缺漏（橘）</option>
+                        <option value="duplicate">資料重複（黃）</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                                <th class="p-3.5">病人資訊</th>
+                                <th class="p-3.5">技術名稱 / 計價碼</th>
+                                <th class="p-3.5">異常類別</th>
+                                <th class="p-3.5">異常說明</th>
+                                <th class="p-3.5">人工確認處理結果</th>
+                                <th class="p-3.5 text-center">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="anomalies-table-body" class="divide-y divide-slate-200 text-sm">
+                            <!-- 由 JS 動態渲染 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 頁籤 3：自費繳費單查詢 ==================== -->
+        <section id="view-slips" class="hidden space-y-5">
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-bold text-slate-800">自費繳費單查詢與批次列印</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">繳費單僅顯示入帳必要資訊（科別 9998、診號 5701），不顯示內部核對欄位。</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium">
+                        <button onclick="switchSlipFilter('active')" id="slip-filter-active" class="px-3 py-1.5 rounded-md bg-white text-slate-900 shadow-xs transition-colors">
+                            有效繳費單 (<span id="active-slip-count">1</span>)
+                        </button>
+                        <button onclick="switchSlipFilter('voided')" id="slip-filter-voided" class="px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition-colors">
+                            已作廢紀錄 (<span id="voided-slip-count">0</span>)
+                        </button>
+                    </div>
+                    <button onclick="batchPrintSlips()" id="batch-print-btn" class="px-4 py-2 rounded-lg text-sm font-medium bg-[#1d4ed8] text-white hover:bg-blue-800 shadow-sm transition-colors flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                        批次列印選取項目
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                                <th class="p-3.5 w-10 text-center">
+                                    <input type="checkbox" id="select-all-slips" onchange="toggleSelectAllSlips(this)" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer">
+                                </th>
+                                <th class="p-3.5">病人資訊</th>
+                                <th class="p-3.5">主治醫師</th>
+                                <th class="p-3.5">項目與計價碼</th>
+                                <th class="p-3.5 text-center">數量</th>
+                                <th class="p-3.5 text-right">總金額</th>
+                                <th class="p-3.5">開單時間 / 人員</th>
+                                <th class="p-3.5">列印狀態</th>
+                                <th class="p-3.5 text-center">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="slips-table-body" class="divide-y divide-slate-200 text-sm">
+                            <!-- 由 JS 動態渲染 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 簡易稽核更動紀錄 -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-slate-800">繳費單更動稽核紀錄（修改 / 取消作廢）</h3>
+                    <span class="text-xs text-slate-500">保留操作時間、類型、原因與人員</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-50/70 border-b border-slate-200 text-slate-500">
+                                <th class="p-3">操作時間</th>
+                                <th class="p-3">操作類型</th>
+                                <th class="p-3">病人資訊</th>
+                                <th class="p-3">技術 / 計價碼</th>
+                                <th class="p-3">更動說明與原因</th>
+                                <th class="p-3">操作人員</th>
+                            </tr>
+                        </thead>
+                        <tbody id="audit-logs-body" class="divide-y divide-slate-100">
+                            <!-- 由 JS 動態渲染 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 頁籤 4：計價碼對照維護 ==================== -->
+        <section id="view-codes" class="hidden space-y-5">
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                <h2 class="text-base font-bold text-slate-800">計價碼對照與收費規則維護（管理者預覽）</h2>
+                <p class="text-xs text-slate-500 mt-0.5">依據院內「1151204自費單項目」對照表建立。不同技術即使計價碼相同，仍依技術名稱分別辨識；授權管理者可切換是否收費。</p>
+            </div>
+
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                                <th class="p-3.5">表單系統名稱 (治療技術)</th>
+                                <th class="p-3.5">計價碼維護檔</th>
+                                <th class="p-3.5">處置治療名稱</th>
+                                <th class="p-3.5 text-right">單價 (元)</th>
+                                <th class="p-3.5">生效日期</th>
+                                <th class="p-3.5 text-center">是否收費</th>
+                            </tr>
+                        </thead>
+                        <tbody id="codes-table-body" class="divide-y divide-slate-200 text-sm">
+                            <!-- 由 JS 動態渲染 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ==================== 繳費單預覽/列印 Modal ==================== -->
+    <div id="print-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+        <div class="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50 no-print">
+                <h3 class="font-bold text-slate-800">自費繳費單預覽</h3>
+                <button onclick="closePrintModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-200">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <!-- 實際列印區域 -->
+            <div id="print-area" class="p-6 overflow-y-auto flex-1 bg-white">
+                <!-- 由 JS 動態填入單張繳費單內容 -->
+            </div>
+
+            <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 no-print">
+                <button onclick="closePrintModal()" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50">
+                    關閉
+                </button>
+                <button onclick="executePrint()" class="px-4 py-2 rounded-lg text-sm font-medium bg-[#1d4ed8] text-white hover:bg-blue-800 flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                    確認列印
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 取消開單 / 作廢繳費單 Modal ==================== -->
+    <div id="cancel-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs no-print">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-red-50">
+                <h3 class="font-bold text-red-900 flex items-center gap-2">
+                    <svg class="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                    確認取消開單 / 作廢繳費單
+                </h3>
+                <button onclick="closeCancelModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-red-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div class="p-5 space-y-4">
+                <p class="text-sm text-slate-700" id="cancel-modal-desc">確定要取消此筆自費繳費單嗎？取消後該筆案件將退回「待確認 / 符合」狀態，可重新修改日期、次數並開單。</p>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">取消 / 作廢原因 <span class="text-red-500">*</span></label>
+                    <select id="cancel-reason-select" onchange="toggleCancelReasonOther()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-red-500">
+                        <option value="日期/次數誤植需重開">日期/次數誤植需重開</option>
+                        <option value="病人臨時取消治療">病人臨時取消治療</option>
+                        <option value="預估同意書項目異動">預估同意書項目異動</option>
+                        <option value="改為不收費項目">改為不收費項目</option>
+                        <option value="其他">其他（請於下方說明）</option>
+                    </select>
+                </div>
+                <div id="cancel-reason-other-wrap" class="hidden">
+                    <input type="text" id="cancel-reason-other" placeholder="請輸入其他取消原因..." class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500">
+                </div>
+            </div>
+            <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+                <button onclick="closeCancelModal()" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50">
+                    返回
+                </button>
+                <button onclick="confirmCancelSlip()" class="px-4 py-2 rounded-lg text-sm font-medium bg-red-600 text-white hover:bg-red-700 transition-colors">
+                    確認取消 / 作廢
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ======================== 模擬資料庫 ========================
+
+        // 1. 計價碼對照維護檔（依據上傳文件）
+        let codeMappings = [
+            { tech: 'CBCT', code: '36953', name: 'CBCT (影像導引) ※參考單價', price: 1500, billable: true, effectiveDate: '2025-01-01' },
+            { tech: 'OBI', code: '36954', name: 'On-Board Image (影像導引)', price: 1500, billable: true, effectiveDate: '2025-01-01' },
+            { tech: 'KVCT', code: '37911', name: '全方位螺旋電腦斷層放射治療術', price: 6000, billable: true, effectiveDate: '2025-01-01' },
+            { tech: 'MVCT', code: '37911', name: '全方位螺旋電腦斷層放射治療術 (不收費)', price: 6000, billable: false, effectiveDate: '2025-01-01' },
+            { tech: 'Synchrony', code: '37911-1', name: '全方位螺旋電腦斷層放射治療術(含同步追蹤技術)', price: 10000, billable: true, effectiveDate: '2025-01-01' },
+            { tech: 'ABC', code: '37916', name: '4D呼吸調控 (ABC)', price: 3000, billable: true, effectiveDate: '2025-01-01' },
+            { tech: 'SDX', code: '37916', name: '4D呼吸調控 (SDX)', price: 3000, billable: true, effectiveDate: '2025-01-01' },
+            { tech: 'VisionRT', code: '37913', name: 'Vision RT(體表影像治療導航系統)', price: 2000, billable: true, effectiveDate: '2025-01-01' },
+            { tech: 'VisionRT+DIBH', code: '37913-1', name: '病患定位體表影像導航放射治療', price: 6000, billable: true, effectiveDate: '2025-01-01' },
+            { tech: 'RPM', code: '37916-1', name: '即時體位管理(RPM)', price: 3000, billable: true, effectiveDate: '2025-01-01' },
+            { tech: 'HyperArc', code: '37914', name: 'Hyper Arc(超弧真光刀)', price: 6000, billable: true, effectiveDate: '2025-01-01' },
+            { tech: 'Xknife', code: '37047-2', name: '腦部立體定位手術(Stereotactic Surgery)', price: 100000, billable: true, effectiveDate: '2025-01-01' },
+            { tech: 'SBRT', code: '37047-1', name: '身體立體定位放射治療(Stereotactic Body Radiotherapy)', price: 220000, billable: true, effectiveDate: '2025-01-01' }
+        ];
+
+        // 2. 每週批價作業測試名單（涵蓋 6 種狀態與 4 個常用計價碼）
+        let weekDates = [];
+
+        // 依起迄日期產生所有週一至週六的日期清單（自動排除週日）
+        function getMonToSatDates(startStr, endStr) {
+            const dates = [];
+            const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
+            const start = new Date(startStr + 'T00:00:00');
+            const end = new Date(endStr + 'T00:00:00');
+            if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) {
+                return dates;
+            }
+            const cur = new Date(start);
+            // 最多避免誤選過大區間造成畫面卡頓（上限 60 天）
+            let safety = 0;
+            while (cur <= end && safety < 60) {
+                const day = cur.getDay();
+                if (day !== 0) { // 排除週日，保留週一(1)到週六(6)
+                    const y = cur.getFullYear();
+                    const m = String(cur.getMonth() + 1).padStart(2, '0');
+                    const d = String(cur.getDate()).padStart(2, '0');
+                    dates.push({
+                        date: `${y}-${m}-${d}`,
+                        label: `${m}/${d} (${dayNames[day]})`
+                    });
+                }
+                cur.setDate(cur.getDate() + 1);
+                safety++;
+            }
+            return dates;
+        }
+
+        // 當使用者調整「治療日期區間」時，同步更新所有病人的可勾選日期（保留既有狀態與已勾選紀錄）
+        function applyDateRangeChange() {
+            const startStr = document.getElementById('filter-start').value;
+            const endStr = document.getElementById('filter-end').value;
+            const newDates = getMonToSatDates(startStr, endStr);
+
+            if (newDates.length === 0) {
+                showToast('請選擇有效的日期區間（結束日期不可早於開始日期）', 'warning');
+                return;
+            }
+
+            weekDates = newDates;
+
+            billingRecords.forEach(r => {
+                const existingMap = new Map(r.dailyRecords.map(d => [d.date, d]));
+                r.dailyRecords = weekDates.map(w => {
+                    if (existingMap.has(w.date)) {
+                        return existingMap.get(w.date);
+                    }
+                    // 新增加的日期（例如跨週預開到下週或週六）預設為「預開（暫無紀錄）」且未勾選，交由人工勾選
+                    return {
+                        date: w.date,
+                        recorded: false,
+                        isPreOrder: true,
+                        checked: false
+                    };
+                });
+
+                // 同步更新已勾選的計價數量（不覆蓋已開單的原始狀態，僅在顯示時對應目前區間）
+                if (r.status !== 'non_billable') {
+                    const checkedCount = r.dailyRecords.filter(d => d.checked).length;
+                    r.manualQty = checkedCount;
+                }
+            });
+
+            renderWeeklyTable();
+            showToast(`已更新日期區間，目前顯示 ${weekDates.length} 個治療日（週一至週六）`, 'info');
+        }
+
+        // 2. 每週批價作業測試名單（涵蓋 6 種狀態與 4 個常用計價碼）
+        let billingRecords = [
+            {
+                id: 'REC-001', mrn: '1029384', name: '王大明', doctor: '陳醫師', courseId: 'C-2026-001',
+                tech: 'CBCT', code: '36953', unitPrice: 1500, status: 'match',
+                selected: false, expanded: false, confirmed: false, preOrderConfirmed: false,
+                consent: { date: '2026-12-20', signed: '已簽署', item: 'CBCT (影像導引)', code: '36953', estQty: 5 },
+                dailyRecords: [
+                    { date: '2026-12-28', recorded: true, isPreOrder: false, checked: true },
+                    { date: '2026-12-29', recorded: true, isPreOrder: false, checked: true },
+                    { date: '2026-12-30', recorded: false, isPreOrder: true, checked: true },
+                    { date: '2026-12-31', recorded: false, isPreOrder: true, checked: true },
+                    { date: '2027-01-01', recorded: false, isPreOrder: true, checked: true }
+                ],
+                sysOriginalQty: 5, manualQty: 5, adjustReason: '', anomalyNote: ''
+            },
+            {
+                id: 'REC-002', mrn: '2048591', name: '李淑芬', doctor: '林醫師', courseId: 'C-2026-002',
+                tech: 'OBI', code: '36954', unitPrice: 1500, status: 'match',
+                selected: false, expanded: false, confirmed: false, preOrderConfirmed: false,
+                consent: { date: '2026-12-22', signed: '已簽署', item: 'On-Board Image', code: '36954', estQty: 5 },
+                dailyRecords: [
+                    { date: '2026-12-28', recorded: true, isPreOrder: false, checked: true },
+                    { date: '2026-12-29', recorded: true, isPreOrder: false, checked: true },
+                    { date: '2026-12-30', recorded: true, isPreOrder: false, checked: true }
+                ],
+                sysOriginalQty: 3, manualQty: 3, adjustReason: '', anomalyNote: ''
+            },
+            {
+                id: 'REC-003', mrn: '3094857', name: '黃建國', doctor: '王醫師', courseId: 'C-2026-003',
+                tech: 'CBCT', code: '36953', unitPrice: 1500, status: 'consent_only',
+                selected: false, expanded: false, confirmed: false, preOrderConfirmed: false,
+                consent: { date: '2026-12-26', signed: '已簽署', item: 'CBCT (影像導引)', code: '36953', estQty: 5 },
+                dailyRecords: [],
+                sysOriginalQty: 0, manualQty: 0, adjustReason: '', anomalyNote: ''
+            },
+            {
+                id: 'REC-004', mrn: '4059182', name: '張雅婷', doctor: '陳醫師', courseId: 'C-2026-004',
+                tech: 'ABC', code: '37916', unitPrice: 3000, status: 'record_only',
+                selected: false, expanded: false, confirmed: false, preOrderConfirmed: false,
+                consent: null,
+                dailyRecords: [
+                    { date: '2026-12-28', recorded: true, isPreOrder: false, checked: true },
+                    { date: '2026-12-29', recorded: true, isPreOrder: false, checked: true }
+                ],
+                sysOriginalQty: 2, manualQty: 2, adjustReason: '', anomalyNote: ''
+            },
+            {
+                id: 'REC-005', mrn: '5019283', name: '陳志豪', doctor: '林醫師', courseId: 'C-2026-005',
+                tech: 'KVCT', code: '37911', unitPrice: 6000, status: 'duplicate',
+                selected: false, expanded: false, confirmed: false, preOrderConfirmed: false,
+                consent: { date: '2026-12-21', signed: '已簽署', item: '全方位螺旋電腦斷層放射治療術', code: '37911', estQty: 5 },
+                dailyRecords: [
+                    { date: '2026-12-28', recorded: true, isPreOrder: false, checked: true },
+                    { date: '2026-12-29', recorded: true, isPreOrder: false, checked: true }
+                ],
+                sysOriginalQty: 2, manualQty: 2, adjustReason: '', anomalyNote: ''
+            },
+            {
+                id: 'REC-006', mrn: '6091823', name: '林美玲', doctor: '王醫師', courseId: 'C-2026-006',
+                tech: 'MVCT', code: '37911', unitPrice: 6000, status: 'non_billable',
+                selected: false, expanded: false, confirmed: false, preOrderConfirmed: false,
+                consent: null,
+                dailyRecords: [
+                    { date: '2026-12-28', recorded: true, isPreOrder: false, checked: false },
+                    { date: '2026-12-29', recorded: true, isPreOrder: false, checked: false }
+                ],
+                sysOriginalQty: 0, manualQty: 0, adjustReason: '', anomalyNote: ''
+            },
+            {
+                id: 'REC-009', mrn: '9910283', name: '鄭明德', doctor: '王醫師', courseId: 'C-2026-009',
+                tech: 'OBI', code: '36954', unitPrice: 1500, status: 'billed',
+                selected: false, expanded: false, confirmed: true, preOrderConfirmed: false,
+                consent: { date: '2026-12-18', signed: '已簽署', item: 'On-Board Image', code: '36954', estQty: 3 },
+                dailyRecords: [
+                    { date: '2026-12-28', recorded: true, isPreOrder: false, checked: true },
+                    { date: '2026-12-29', recorded: true, isPreOrder: false, checked: true },
+                    { date: '2026-12-30', recorded: true, isPreOrder: false, checked: true }
+                ],
+                sysOriginalQty: 3, manualQty: 3, adjustReason: '', anomalyNote: ''
+            }
+        ];
+
+        // 3. 已產生的自費繳費單清單
+        let paymentSlips = [
+            {
+                slipId: 'SLIP-1',
+                recordId: 'REC-009',
+                selected: false,
+                mrn: '9910283',
+                name: '鄭明德',
+                doctor: '王醫師',
+                tech: 'OBI',
+                code: '36954',
+                dates: ['2026-12-28', '2026-12-29', '2026-12-30'],
+                qty: 3,
+                unitPrice: 1500,
+                totalAmount: 4500,
+                createdAt: '2026-12-29 09:15',
+                createdBy: '批價員-林小姐',
+                printed: true,
+                updatedAfterPrint: false,
+                voided: false,
+                voidReason: '',
+                voidedAt: ''
+            }
+        ];
+
+        // 4. 簡易稽核更動紀錄
+        let auditLogs = [];
+
+        // 目前繳費單檢視篩選（active | voided）
+        let currentSlipFilter = 'active';
+        // 目前待取消的目標
+        let pendingCancelRecordId = null;
+
+        // 狀態樣式設定
+        const statusConfig = {
+            match: { label: '符合', bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200', dot: 'bg-blue-500' },
+            consent_only: { label: '預估異常', bg: 'bg-[#fee2e2]', text: 'text-[#b91c1c]', border: 'border-red-200', dot: 'bg-[#b91c1c]' },
+            record_only: { label: '預估缺漏', bg: 'bg-[#ffedd5]', text: 'text-[#c2410c]', border: 'border-orange-200', dot: 'bg-[#c2410c]' },
+            duplicate: { label: '資料重複', bg: 'bg-[#fef9c3]', text: 'text-[#a16207]', border: 'border-yellow-300', dot: 'bg-[#a16207]' },
+            non_billable: { label: '不收費', bg: 'bg-[#f3f4f6]', text: 'text-[#4b5563]', border: 'border-slate-300', dot: 'bg-[#4b5563]' },
+            billed: { label: '已產生繳費單', bg: 'bg-[#dcfce7]', text: 'text-[#15803d]', border: 'border-emerald-200', dot: 'bg-[#15803d]' }
+        };
+
+        // ======================== 共用工具函式 ========================
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-700 text-white',
+                error: 'bg-red-700 text-white',
+                warning: 'bg-amber-600 text-white',
+                info: 'bg-slate-800 text-white'
+            };
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto px-4 py-3 rounded-lg shadow-lg text-sm font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type]}`;
+            el.textContent = message;
+            container.appendChild(el);
+            
+            requestAnimationFrame(() => {
+                el.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                el.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => el.remove(), 300);
+            }, 3500);
+        }
+
+        function formatMoney(num) {
+            return Number(num || 0).toLocaleString('zh-TW');
+        }
+
+        function setStatusFilter(status) {
+            const select = document.getElementById('filter-status');
+            if (select) select.value = status;
+            document.querySelectorAll('.status-pill').forEach(btn => {
+                if (btn.dataset.status === status) {
+                    btn.className = 'status-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium border bg-slate-800 text-white border-slate-800 transition-colors';
+                } else {
+                    btn.className = 'status-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium border bg-white text-slate-600 border-slate-200 hover:bg-slate-50 transition-colors';
+                }
+            });
+            renderWeeklyTable();
+        }
+
+        function switchTab(tabName) {
+            // 隱藏所有區塊
+            ['weekly', 'anomalies', 'slips', 'codes'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.add('hidden');
+            });
+            document.getElementById(`view-${tabName}`).classList.remove('hidden');
+
+            // 更新按鈕樣式
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                if (btn.dataset.tab === tabName) {
+                    btn.className = 'tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium transition-colors bg-[#1d4ed8] text-white shadow-sm';
+                } else if (btn.dataset.tab === 'codes') {
+                    btn.className = 'tab-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-slate-500 border border-slate-200 hover:bg-slate-100';
+                } else {
+                    btn.className = 'tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium transition-colors text-slate-600 hover:bg-slate-100';
+                }
+            });
+
+            // 切換時重新渲染對應頁面
+            if (tabName === 'weekly') renderWeeklyTable();
+            if (tabName === 'anomalies') renderAnomaliesTable();
+            if (tabName === 'slips') renderSlipsTable();
+            if (tabName === 'codes') renderCodesTable();
+        }
+
+        function updateBadges() {
+            const anomalyCount = billingRecords.filter(r => ['consent_only', 'record_only', 'duplicate'].includes(r.status)).length;
+            const activeSlipCount = paymentSlips.filter(s => !s.voided).length;
+            const voidedSlipCount = paymentSlips.filter(s => s.voided).length;
+            document.getElementById('anomaly-badge').textContent = anomalyCount;
+            document.getElementById('slip-badge').textContent = activeSlipCount;
+            const activeEl = document.getElementById('active-slip-count');
+            const voidedEl = document.getElementById('voided-slip-count');
+            if (activeEl) activeEl.textContent = activeSlipCount;
+            if (voidedEl) voidedEl.textContent = voidedSlipCount;
+        }
+
+        function getCurrentTimeStr() {
+            const now = new Date();
+            return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+        }
+
+        // ======================== 頁籤 1：每週批價作業 ========================
+
+        function renderKPIs() {
+            const uniquePatients = new Set(billingRecords.map(r => r.mrn)).size;
+            const totalTechItems = billingRecords.length;
+            const pendingCount = billingRecords.filter(r => r.status === 'match' && !r.confirmed).length;
+            const anomalyCount = billingRecords.filter(r => ['consent_only', 'record_only', 'duplicate'].includes(r.status)).length;
+            const billedCount = billingRecords.filter(r => r.status === 'billed').length;
+
+            document.getElementById('kpi-cards').innerHTML = `
+                <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                    <div class="text-xs font-medium text-slate-500">名單病人數 (去重)</div>
+                    <div class="mt-1 flex items-baseline gap-1">
+                        <span class="text-2xl font-bold text-slate-900">${uniquePatients}</span>
+                        <span class="text-xs text-slate-500">人</span>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                    <div class="text-xs font-medium text-slate-500">技術總筆數</div>
+                    <div class="mt-1 flex items-baseline gap-1">
+                        <span class="text-2xl font-bold text-blue-700">${totalTechItems}</span>
+                        <span class="text-xs text-slate-500">筆</span>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                    <div class="text-xs font-medium text-slate-500">待確認 (符合)</div>
+                    <div class="mt-1 flex items-baseline gap-1">
+                        <span class="text-2xl font-bold text-amber-600">${pendingCount}</span>
+                        <span class="text-xs text-slate-500">筆</span>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                    <div class="text-xs font-medium text-slate-500">異常需人工確認</div>
+                    <div class="mt-1 flex items-baseline gap-1">
+                        <span class="text-2xl font-bold text-red-600">${anomalyCount}</span>
+                        <span class="text-xs text-slate-500">筆</span>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                    <div class="text-xs font-medium text-slate-500">已產生繳費單</div>
+                    <div class="mt-1 flex items-baseline gap-1">
+                        <span class="text-2xl font-bold text-emerald-700">${billedCount}</span>
+                        <span class="text-xs text-slate-500">筆</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderWeeklyTable() {
+            renderKPIs();
+            updateBadges();
+
+            const keyword = document.getElementById('filter-search').value.trim().toLowerCase();
+            const statusFilter = document.getElementById('filter-status').value;
+            const tbody = document.getElementById('weekly-table-body');
+
+            const filtered = billingRecords.filter(r => {
+                const matchKeyword = !keyword || r.mrn.includes(keyword) || r.name.includes(keyword) || r.code.includes(keyword) || r.tech.toLowerCase().includes(keyword);
+                const matchStatus = statusFilter === 'all' || r.status === statusFilter;
+                return matchKeyword && matchStatus;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-400">查無符合條件的資料</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(r => {
+                const cfg = statusConfig[r.status];
+                const isDisabled = r.status === 'billed' || r.status === 'non_billable';
+                const isBilled = r.status === 'billed';
+                const checkedDays = r.dailyRecords.filter(d => d.checked).length;
+                const recordedDays = r.dailyRecords.filter(d => d.recorded).length;
+                const activeDays = r.dailyRecords.filter(d => d.recorded || d.isPreOrder).length;
+                const amount = r.status === 'non_billable' ? 0 : (r.manualQty * r.unitPrice);
+
+                // 展開明細列 HTML
+                let detailRow = '';
+                if (r.expanded) {
+                    detailRow = `
+                        <tr class="bg-slate-50/80 border-b border-slate-200">
+                            <td colspan="8" class="p-3 sm:p-4">
+                                <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
+                                    <!-- 精簡列：預估同意書摘要 + 預設收合的稽核資訊 -->
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100 text-xs">
+                                        ${r.consent ? `
+                                            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600">
+                                                <span class="font-bold text-slate-800">預估同意書：</span>
+                                                <span>狀態：<strong class="text-emerald-700">${r.consent.signed}</strong></span>
+                                                <span>開立：${r.consent.date}</span>
+                                                <span>預估量：${r.consent.estQty} 次</span>
+                                            </div>
+                                        ` : `
+                                            <div class="text-orange-700 font-medium">查無對應的預估同意書資料（不收費技術則屬正常）</div>
+                                        `}
+                                        <details class="text-slate-500">
+                                            <summary class="cursor-pointer hover:text-slate-800 font-medium select-none">檢視稽核 / 療程碼</summary>
+                                            <div class="mt-1.5 p-2 rounded bg-slate-50 border border-slate-200 text-[11px] space-y-0.5">
+                                                <div>療程識別碼：${r.courseId}</div>
+                                                <div>系統建議：${r.sysOriginalQty} 次 ｜ 目前計價：${r.manualQty} 次</div>
+                                                ${r.adjustReason ? `<div>調整原因：<span class="text-amber-700">${r.adjustReason}</span></div>` : ''}
+                                            </div>
+                                        </details>
+                                    </div>
+
+                                    <!-- 緊湊型橫向日期膠囊（週一至週六，跨週不佔高度） -->
+                                    <div>
+                                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                            <span class="text-xs font-bold text-slate-700">治療日期勾選（週一至週六）</span>
+                                            <span class="text-[11px] text-slate-500">
+                                                <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1"></span>已執行
+                                                <span class="inline-block w-2 h-2 rounded-full bg-amber-400 ml-2 mr-1"></span>預開（暫無紀錄）
+                                            </span>
+                                        </div>
+                                        <div class="flex flex-wrap gap-1.5">
+                                            ${r.dailyRecords.map((d, idx) => {
+                                                const labelObj = weekDates.find(w => w.date === d.date);
+                                                const dayDisabled = r.status === 'non_billable';
+                                                const dotColor = d.recorded ? 'bg-emerald-500' : 'bg-amber-400';
+                                                return `
+                                                    <label title="${d.recorded ? '已執行治療' : '預開（暫無紀錄）'}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs ${d.checked ? 'border-blue-400 bg-blue-50 text-blue-900 font-semibold' : 'border-slate-200 bg-slate-50 text-slate-500'} ${dayDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-blue-400 transition-colors'}">
+                                                        <input type="checkbox" ${d.checked ? 'checked' : ''} ${dayDisabled ? 'disabled' : ''} onchange="toggleDay('${r.id}', ${idx})" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-3.5 h-3.5">
+                                                        <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
+                                                        <span>${labelObj ? labelObj.label : d.date}</span>
+                                                    </label>
+                                                `;
+                                            }).join('')}
+                                        </div>
+                                    </div>
+
+                                    <!-- 預估異常專屬提示：人工確認預開 -->
+                                    ${(r.status === 'consent_only' && r.consent && r.consent.signed === '已簽署') ? `
+                                        <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <div class="text-xs text-amber-900">
+                                                <div class="font-bold flex items-center gap-1.5">
+                                                    <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                                                    預估同意書狀態：<span class="text-emerald-700 underline">已簽署</span>（尚未比對到治療紀錄）
+                                                </div>
+                                                <p class="mt-1 text-amber-800">請於上方勾選欲「預開」的日期後，點擊右側按鈕進行人工確認，確認後即可進入批價開單流程。</p>
+                                            </div>
+                                            <button onclick="confirmPreOrder('${r.id}')" class="px-4 py-2 rounded-lg text-xs font-semibold shrink-0 transition-colors ${r.preOrderConfirmed ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-amber-600 text-white hover:bg-amber-700'}">
+                                                ${r.preOrderConfirmed ? '✓ 已人工確認預開（可開單）' : '人工確認預開'}
+                                            </button>
+                                        </div>
+                                    ` : ''}
+
+                                    <!-- 下半部：手動調整數量與原因 -->
+                                    ${r.status !== 'non_billable' ? `
+                                        <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                                            <div class="flex flex-wrap items-end gap-3">
+                                                <div>
+                                                    <label class="block text-xs font-medium text-slate-600 mb-1">計價數量（上限 ${checkedDays}）</label>
+                                                    <input type="number" min="0" max="${checkedDays}" value="${r.manualQty}" id="qty-${r.id}" class="w-24 px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                                </div>
+                                                <div>
+                                                    <label class="block text-xs font-medium text-slate-600 mb-1">${isBilled ? '更正 / 調整原因（必填）' : '調整原因（手動修改必填）'}</label>
+                                                    <select id="reason-${r.id}" class="px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                                        <option value="">-- 請選擇原因 --</option>
+                                                        <option value="預開調整" ${r.adjustReason === '預開調整' ? 'selected' : ''}>預開調整</option>
+                                                        <option value="日期/次數更正" ${r.adjustReason === '日期/次數更正' ? 'selected' : ''}>日期/次數更正</option>
+                                                        <option value="不收費扣除" ${r.adjustReason === '不收費扣除' ? 'selected' : ''}>不收費扣除</option>
+                                                        <option value="重複扣除" ${r.adjustReason === '重複扣除' ? 'selected' : ''}>重複扣除</option>
+                                                        <option value="其他" ${r.adjustReason === '其他' ? 'selected' : ''}>其他</option>
+                                                    </select>
+                                                </div>
+                                                ${isBilled ? `
+                                                    <button onclick="saveAndUpdateSlip('${r.id}')" class="px-3.5 py-1.5 rounded-lg text-sm font-medium bg-emerald-700 text-white hover:bg-emerald-800 transition-colors shadow-xs">
+                                                        儲存修改並更新繳費單
+                                                    </button>
+                                                    <button onclick="openCancelModal('${r.id}')" class="px-3.5 py-1.5 rounded-lg text-sm font-medium bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 transition-colors">
+                                                        取消開單
+                                                    </button>
+                                                ` : `
+                                                    <button onclick="saveManualAdjustment('${r.id}')" class="px-3.5 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-white hover:bg-slate-700 transition-colors">
+                                                        套用調整
+                                                    </button>
+                                                `}
+                                            </div>
+                                            <div class="text-right">
+                                                <span class="text-xs text-slate-500">此項小計：</span>
+                                                <span class="text-lg font-bold text-slate-900">NT$ ${formatMoney(amount)}</span>
+                                            </div>
+                                        </div>
+                                    ` : ''}
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition-colors ${r.expanded ? 'bg-blue-50/20' : ''}">
+                        <td class="p-3.5 text-center">
+                            <input type="checkbox" ${r.selected ? 'checked' : ''} ${isDisabled ? 'disabled' : ''} onchange="toggleRowSelect('${r.id}')" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 ${isDisabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}">
+                        </td>
+                        <td class="p-3.5">
+                            <div class="font-semibold text-slate-900">${r.name}</div>
+                            <div class="text-xs text-slate-500">病歷號：${r.mrn} ｜ ${r.doctor}</div>
+                        </td>
+                        <td class="p-3.5">
+                            <div class="font-medium text-slate-800">${r.tech}</div>
+                            <div class="text-xs text-slate-500 font-mono">計價碼：${r.code}</div>
+                        </td>
+                        <td class="p-3.5 text-right text-slate-600">${formatMoney(r.unitPrice)}</td>
+                        <td class="p-3.5 text-center">
+                            <span class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2 py-1 rounded-md text-slate-700" title="執行天數 / 實際紀錄 / 計價次數">
+                                <span>${activeDays}天</span> / <span>${recordedDays}實</span> / <strong class="text-blue-700">${r.manualQty}計</strong>
+                            </span>
+                        </td>
+                        <td class="p-3.5 text-right font-semibold text-slate-900">
+                            ${r.status === 'non_billable' ? '<span class="text-slate-400">不收費</span>' : `$${formatMoney(amount)}`}
+                        </td>
+                        <td class="p-3.5">
+                            <div class="flex flex-col items-start gap-1">
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${cfg.bg} ${cfg.text} ${cfg.border}">
+                                    <span class="w-1.5 h-1.5 rounded-full ${cfg.dot}"></span>
+                                    ${cfg.label}
+                                </span>
+                                ${r.status === 'consent_only' && r.consent && r.consent.signed === '已簽署' ? '<span class="text-[11px] font-medium text-emerald-700">同意書已簽署</span>' : ''}
+                                ${r.confirmed && r.status !== 'billed' ? '<span class="text-[11px] font-medium text-emerald-700">✓ 已確認待開單</span>' : ''}
+                            </div>
+                        </td>
+                        <td class="p-3.5 text-center">
+                            <div class="flex items-center justify-center gap-1.5">
+                                <button onclick="toggleExpand('${r.id}')" class="px-3 py-1.5 rounded-lg text-xs font-medium border ${r.expanded ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'} transition-colors">
+                                    ${r.expanded ? '收合明細' : (isBilled ? '檢視/修改' : '檢視/調整')}
+                                </button>
+                                ${isBilled ? `
+                                    <button onclick="openCancelModal('${r.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 transition-colors">
+                                        取消開單
+                                    </button>
+                                ` : ''}
+                            </div>
+                        </td>
+                    </tr>
+                    ${detailRow}
+                `;
+            }).join('');
+        }
+
+        function toggleExpand(id) {
+            const rec = billingRecords.find(r => r.id === id);
+            if (rec) {
+                rec.expanded = !rec.expanded;
+                renderWeeklyTable();
+            }
+        }
+
+        function toggleRowSelect(id) {
+            const rec = billingRecords.find(r => r.id === id);
+            if (rec) rec.selected = !rec.selected;
+        }
+
+        function toggleSelectAllWeekly(checkbox) {
+            billingRecords.forEach(r => {
+                if (r.status !== 'billed' && r.status !== 'non_billable') {
+                    r.selected = checkbox.checked;
+                }
+            });
+            renderWeeklyTable();
+        }
+
+        function toggleDay(id, dayIdx) {
+            const rec = billingRecords.find(r => r.id === id);
+            if (!rec) return;
+            rec.dailyRecords[dayIdx].checked = !rec.dailyRecords[dayIdx].checked;
+            const checkedCount = rec.dailyRecords.filter(d => d.checked).length;
+            rec.manualQty = checkedCount;
+            if (rec.status === 'consent_only' && checkedCount === 0) {
+                rec.preOrderConfirmed = false;
+                rec.confirmed = false;
+            }
+            showToast(`已更新 ${rec.name} 的勾選日期，計價數量自動調整為 ${checkedCount} 次（小計 $${formatMoney(checkedCount * rec.unitPrice)}）`, 'info');
+            renderWeeklyTable();
+        }
+
+        function confirmPreOrder(id) {
+            const rec = billingRecords.find(r => r.id === id);
+            if (!rec) return;
+            const checkedCount = rec.dailyRecords.filter(d => d.checked).length;
+            if (checkedCount === 0) {
+                showToast('請至少勾選 1 個欲預開的治療日期，再進行人工確認！', 'warning');
+                return;
+            }
+            rec.preOrderConfirmed = true;
+            rec.confirmed = true;
+            rec.manualQty = checkedCount;
+            if (!rec.adjustReason) rec.adjustReason = '預開調整';
+            showToast(`已完成 ${rec.name} 的「人工確認預開」（共 ${checkedCount} 天），現在可勾選並產生自費繳費單`, 'success');
+            renderWeeklyTable();
+        }
+
+        function saveManualAdjustment(id) {
+            const rec = billingRecords.find(r => r.id === id);
+            if (!rec) return;
+
+            const qtyInput = parseInt(document.getElementById(`qty-${id}`).value, 10);
+            const reasonInput = document.getElementById(`reason-${id}`).value;
+            const maxAllowed = rec.dailyRecords.filter(d => d.checked).length;
+
+            if (isNaN(qtyInput) || qtyInput < 0) {
+                showToast('計價數量不可小於 0', 'error');
+                return;
+            }
+            if (qtyInput > maxAllowed) {
+                showToast(`調整失敗：計價數量 (${qtyInput}) 不得超過勾選日期的可計價上限 (${maxAllowed})`, 'error');
+                return;
+            }
+            if (qtyInput !== maxAllowed && !reasonInput) {
+                showToast('手動修改計價數量時，必須選擇「調整原因」！', 'warning');
+                return;
+            }
+
+            rec.manualQty = qtyInput;
+            rec.adjustReason = reasonInput;
+            showToast(`已儲存 ${rec.name} 的數量調整（${qtyInput} 次）`, 'success');
+            renderWeeklyTable();
+        }
+
+        function saveAndUpdateSlip(id) {
+            const rec = billingRecords.find(r => r.id === id);
+            if (!rec) return;
+
+            const qtyInput = parseInt(document.getElementById(`qty-${id}`).value, 10);
+            const reasonInput = document.getElementById(`reason-${id}`).value;
+            const checkedDates = rec.dailyRecords.filter(d => d.checked).map(d => d.date);
+            const maxAllowed = checkedDates.length;
+
+            if (isNaN(qtyInput) || qtyInput <= 0) {
+                showToast('已開單項目修改後數量須大於 0，若不再收取請點選「取消開單」', 'error');
+                return;
+            }
+            if (qtyInput > maxAllowed) {
+                showToast(`更新失敗：計價數量 (${qtyInput}) 不得超過勾選日期的可計價上限 (${maxAllowed})`, 'error');
+                return;
+            }
+            if (!reasonInput) {
+                showToast('修改已開立的繳費單，必須選擇「更正 / 調整原因」！', 'warning');
+                return;
+            }
+
+            const slip = paymentSlips.find(s => s.recordId === rec.id && !s.voided);
+            if (!slip) {
+                showToast('找不到對應的有效繳費單', 'error');
+                return;
+            }
+
+            const oldInfo = `${slip.qty}次 ($${formatMoney(slip.totalAmount)})`;
+            rec.manualQty = qtyInput;
+            rec.adjustReason = reasonInput;
+
+            slip.dates = checkedDates;
+            slip.qty = qtyInput;
+            slip.totalAmount = qtyInput * rec.unitPrice;
+            slip.printed = false;
+            slip.updatedAfterPrint = true;
+            slip.createdAt = getCurrentTimeStr();
+
+            auditLogs.unshift({
+                time: getCurrentTimeStr(),
+                action: '修改繳費單',
+                mrn: rec.mrn,
+                name: rec.name,
+                tech: rec.tech,
+                code: rec.code,
+                detail: `由 ${oldInfo} 更新為 ${slip.qty}次 ($${formatMoney(slip.totalAmount)})；原因：${reasonInput}`,
+                operator: '批價員-林小姐'
+            });
+
+            showToast(`已更新 ${rec.name} 的繳費單，列印狀態已重設為「未列印（已更新）」`, 'success');
+            renderWeeklyTable();
+            renderSlipsTable();
+        }
+
+        function openCancelModal(recordId) {
+            const rec = billingRecords.find(r => r.id === recordId);
+            if (!rec) return;
+            pendingCancelRecordId = recordId;
+            document.getElementById('cancel-modal-desc').textContent = `確定要取消 ${rec.name}（${rec.tech} / ${rec.code}）的自費繳費單嗎？取消後該筆案件將退回「待確認」狀態，並可重新勾選日期與開單。`;
+            document.getElementById('cancel-reason-select').value = '日期/次數誤植需重開';
+            document.getElementById('cancel-reason-other').value = '';
+            document.getElementById('cancel-reason-other-wrap').classList.add('hidden');
+            const modal = document.getElementById('cancel-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeCancelModal() {
+            pendingCancelRecordId = null;
+            const modal = document.getElementById('cancel-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function toggleCancelReasonOther() {
+            const sel = document.getElementById('cancel-reason-select').value;
+            const wrap = document.getElementById('cancel-reason-other-wrap');
+            if (sel === '其他') {
+                wrap.classList.remove('hidden');
+            } else {
+                wrap.classList.add('hidden');
+            }
+        }
+
+        function confirmCancelSlip() {
+            if (!pendingCancelRecordId) return;
+            const rec = billingRecords.find(r => r.id === pendingCancelRecordId);
+            if (!rec) return;
+
+            let reason = document.getElementById('cancel-reason-select').value;
+            if (reason === '其他') {
+                reason = document.getElementById('cancel-reason-other').value.trim();
+                if (!reason) {
+                    showToast('請輸入其他取消原因', 'warning');
+                    return;
+                }
+            }
+
+            const slip = paymentSlips.find(s => s.recordId === rec.id && !s.voided);
+            const nowStr = getCurrentTimeStr();
+            if (slip) {
+                slip.voided = true;
+                slip.voidReason = reason;
+                slip.voidedAt = nowStr;
+                slip.selected = false;
+            }
+
+            // 退回可編輯開單狀態
+            rec.status = rec.consent && rec.dailyRecords.every(d => !d.recorded) ? 'consent_only' : 'match';
+            if (rec.status === 'consent_only') {
+                rec.preOrderConfirmed = true;
+            }
+            rec.confirmed = false;
+            rec.selected = false;
+            rec.adjustReason = reason;
+
+            auditLogs.unshift({
+                time: nowStr,
+                action: '取消/作廢繳費單',
+                mrn: rec.mrn,
+                name: rec.name,
+                tech: rec.tech,
+                code: rec.code,
+                detail: `已作廢繳費單並退回待確認狀態；原因：${reason}`,
+                operator: '批價員-林小姐'
+            });
+
+            closeCancelModal();
+            showToast(`已取消開單，${rec.name} 的案件已退回待確認狀態`, 'success');
+            renderWeeklyTable();
+            renderSlipsTable();
+        }
+
+        function jumpToEditFromSlip(recordId) {
+            const rec = billingRecords.find(r => r.id === recordId);
+            if (!rec) return;
+            rec.expanded = true;
+            switchTab('weekly');
+            showToast(`已展開 ${rec.name} 的明細，修改日期或次數後請點選「儲存修改並更新繳費單」`, 'info');
+        }
+
+        function batchConfirm() {
+            const selected = billingRecords.filter(r => r.selected);
+            if (selected.length === 0) {
+                showToast('請先勾選欲批次確認的項目', 'warning');
+                return;
+            }
+            let confirmedCount = 0;
+            let skippedAnomalies = 0;
+
+            selected.forEach(r => {
+                if (r.status === 'match' || (r.status === 'consent_only' && r.preOrderConfirmed)) {
+                    r.confirmed = true;
+                    r.selected = false;
+                    confirmedCount++;
+                } else {
+                    skippedAnomalies++;
+                }
+            });
+
+            if (confirmedCount > 0) {
+                showToast(`已批次確認 ${confirmedCount} 筆資料`, 'success');
+            }
+            if (skippedAnomalies > 0) {
+                showToast(`已略過 ${skippedAnomalies} 筆異常資料（預估異常請先展開並點擊「人工確認預開」）`, 'warning');
+            }
+            document.getElementById('select-all-weekly').checked = false;
+            renderWeeklyTable();
+        }
+
+        function batchGenerateSlips() {
+            const targets = billingRecords.filter(r => r.selected && (r.status === 'match' || (r.status === 'consent_only' && r.preOrderConfirmed && r.manualQty > 0)));
+            if (targets.length === 0) {
+                showToast('請勾選狀態為「符合」或已「人工確認預開」的項目以產生繳費單', 'warning');
+                return;
+            }
+
+            const now = new Date();
+            const timeStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+
+            targets.forEach(r => {
+                const checkedDates = r.dailyRecords.filter(d => d.checked).map(d => d.date);
+                paymentSlips.unshift({
+                    slipId: `SLIP-${Date.now()}-${Math.floor(Math.random()*100)}`,
+                    recordId: r.id,
+                    selected: false,
+                    mrn: r.mrn,
+                    name: r.name,
+                    doctor: r.doctor,
+                    tech: r.tech,
+                    code: r.code,
+                    dates: checkedDates,
+                    qty: r.manualQty,
+                    unitPrice: r.unitPrice,
+                    totalAmount: r.manualQty * r.unitPrice,
+                    createdAt: timeStr,
+                    createdBy: '批價員-林小姐',
+                    printed: false,
+                    updatedAfterPrint: false,
+                    voided: false,
+                    voidReason: '',
+                    voidedAt: ''
+                });
+                r.status = 'billed';
+                r.confirmed = true;
+                r.selected = false;
+                r.expanded = false;
+            });
+
+            document.getElementById('select-all-weekly').checked = false;
+            showToast(`成功產生 ${targets.length} 張自費繳費單！可至「自費繳費單查詢」檢視列印`, 'success');
+            renderWeeklyTable();
+        }
+
+        // ======================== 頁籤 2：異常資料查詢 ========================
+
+        function renderAnomaliesTable() {
+            const filter = document.getElementById('anomaly-filter').value;
+            const tbody = document.getElementById('anomalies-table-body');
+            const anomalies = billingRecords.filter(r => {
+                const isAnomaly = ['consent_only', 'record_only', 'duplicate'].includes(r.status);
+                const matchFilter = filter === 'all' || r.status === filter;
+                return isAnomaly && matchFilter;
+            });
+
+            if (anomalies.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-400">目前無待處理的異常資料</td></tr>`;
+                return;
+            }
+
+            const descMap = {
+                consent_only: '有開立自費預估同意書，但放腫治療紀錄單無對應紀錄',
+                record_only: '有放腫治療紀錄，但查無對應的自費預估同意書',
+                duplicate: '系統偵測到重複的預估同意書或治療紀錄，需人工確認'
+            };
+
+            tbody.innerHTML = anomalies.map(r => {
+                const cfg = statusConfig[r.status];
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="p-3.5">
+                            <div class="font-semibold text-slate-900">${r.name}</div>
+                            <div class="text-xs text-slate-500">${r.mrn} ｜ ${r.doctor}</div>
+                        </td>
+                        <td class="p-3.5">
+                            <div class="font-medium text-slate-800">${r.tech}</div>
+                            <div class="text-xs text-slate-500 font-mono">${r.code}</div>
+                        </td>
+                        <td class="p-3.5">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${cfg.bg} ${cfg.text} ${cfg.border}">
+                                ${cfg.label}
+                            </span>
+                        </td>
+                        <td class="p-3.5 text-xs text-slate-600 max-w-xs">${descMap[r.status]}</td>
+                        <td class="p-3.5">
+                            <input type="text" id="note-${r.id}" value="${r.anomalyNote}" placeholder="輸入人工確認結果..." class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </td>
+                        <td class="p-3.5 text-center whitespace-nowrap">
+                            <button onclick="saveAnomalyNote('${r.id}')" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors">
+                                儲存紀錄
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function saveAnomalyNote(id) {
+            const rec = billingRecords.find(r => r.id === id);
+            if (!rec) return;
+            const note = document.getElementById(`note-${id}`).value.trim();
+            if (!note) {
+                showToast('請輸入人工確認處理結果', 'warning');
+                return;
+            }
+            rec.anomalyNote = note;
+            showToast(`已記錄 ${rec.name} 的異常處理結果`, 'success');
+        }
+
+        // ======================== 頁籤 3：自費繳費單查詢 ========================
+
+        function switchSlipFilter(filterType) {
+            currentSlipFilter = filterType;
+            const activeBtn = document.getElementById('slip-filter-active');
+            const voidedBtn = document.getElementById('slip-filter-voided');
+            const batchBtn = document.getElementById('batch-print-btn');
+
+            if (filterType === 'active') {
+                activeBtn.className = 'px-3 py-1.5 rounded-md bg-white text-slate-900 shadow-xs transition-colors';
+                voidedBtn.className = 'px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition-colors';
+                batchBtn.classList.remove('hidden');
+            } else {
+                voidedBtn.className = 'px-3 py-1.5 rounded-md bg-white text-slate-900 shadow-xs transition-colors';
+                activeBtn.className = 'px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition-colors';
+                batchBtn.classList.add('hidden');
+            }
+            renderSlipsTable();
+        }
+
+        function renderAuditLogs() {
+            const tbody = document.getElementById('audit-logs-body');
+            if (!tbody) return;
+            if (auditLogs.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-400">尚無修改或取消作廢紀錄</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = auditLogs.map(log => `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3 text-slate-500 whitespace-nowrap">${log.time}</td>
+                    <td class="p-3">
+                        <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium ${log.action.includes('取消') ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
+                            ${log.action}
+                        </span>
+                    </td>
+                    <td class="p-3 font-medium text-slate-800">${log.name} (${log.mrn})</td>
+                    <td class="p-3 text-slate-600 font-mono">${log.tech} / ${log.code}</td>
+                    <td class="p-3 text-slate-700">${log.detail}</td>
+                    <td class="p-3 text-slate-500 whitespace-nowrap">${log.operator}</td>
+                </tr>
+            `).join('');
+        }
+
+        function renderSlipsTable() {
+            updateBadges();
+            renderAuditLogs();
+            const tbody = document.getElementById('slips-table-body');
+            const filteredSlips = paymentSlips.filter(s => currentSlipFilter === 'active' ? !s.voided : s.voided);
+
+            if (filteredSlips.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="9" class="p-8 text-center text-slate-400">${currentSlipFilter === 'active' ? '尚未產生任何有效繳費單' : '目前無已作廢的繳費單紀錄'}</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filteredSlips.map(s => `
+                <tr class="hover:bg-slate-50 ${s.voided ? 'bg-slate-50/70 opacity-80' : ''}">
+                    <td class="p-3.5 text-center">
+                        <input type="checkbox" ${s.selected ? 'checked' : ''} ${s.voided ? 'disabled' : ''} onchange="toggleSlipSelect('${s.slipId}')" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 ${s.voided ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}">
+                    </td>
+                    <td class="p-3.5">
+                        <div class="font-semibold text-slate-900">${s.name}</div>
+                        <div class="text-xs text-slate-500">${s.mrn}</div>
+                    </td>
+                    <td class="p-3.5 text-slate-600">${s.doctor}</td>
+                    <td class="p-3.5">
+                        <div class="font-medium text-slate-800">${s.tech}</div>
+                        <div class="text-xs text-slate-500 font-mono">${s.code}</div>
+                    </td>
+                    <td class="p-3.5 text-center font-medium">${s.qty}</td>
+                    <td class="p-3.5 text-right font-bold text-slate-900">$${formatMoney(s.totalAmount)}</td>
+                    <td class="p-3.5 text-xs text-slate-500">
+                        <div>${s.createdAt}</div>
+                        <div>${s.createdBy}</div>
+                        ${s.voided ? `<div class="text-red-600 font-medium mt-0.5">作廢：${s.voidReason} (${s.voidedAt})</div>` : ''}
+                    </td>
+                    <td class="p-3.5">
+                        ${s.voided ?
+                            '<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-700 border border-red-200">已作廢</span>' :
+                            (s.printed ?
+                                '<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">已列印</span>' :
+                                (s.updatedAfterPrint ?
+                                    '<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">未列印（已更新）</span>' :
+                                    '<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">未列印</span>'
+                                )
+                            )
+                        }
+                    </td>
+                    <td class="p-3.5 text-center">
+                        ${s.voided ? `
+                            <span class="text-xs text-slate-400">不可操作</span>
+                        ` : `
+                            <div class="flex flex-wrap items-center justify-center gap-1.5">
+                                <button onclick="openPrintPreview(['${s.slipId}'])" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors">
+                                    檢視/列印
+                                </button>
+                                <button onclick="jumpToEditFromSlip('${s.recordId}')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-blue-50 border border-blue-200 text-blue-700 hover:bg-blue-100 transition-colors">
+                                    修改日期/次數
+                                </button>
+                                <button onclick="openCancelModal('${s.recordId}')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-red-50 border border-red-200 text-red-700 hover:bg-red-100 transition-colors">
+                                    取消/作廢
+                                </button>
+                            </div>
+                        `}
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function toggleSlipSelect(slipId) {
+            const slip = paymentSlips.find(s => s.slipId === slipId);
+            if (slip && !slip.voided) slip.selected = !slip.selected;
+        }
+
+        function toggleSelectAllSlips(checkbox) {
+            paymentSlips.forEach(s => {
+                if (!s.voided) s.selected = checkbox.checked;
+            });
+            renderSlipsTable();
+        }
+
+        function batchPrintSlips() {
+            const selectedIds = paymentSlips.filter(s => s.selected && !s.voided).map(s => s.slipId);
+            if (selectedIds.length === 0) {
+                showToast('請先勾選欲列印的繳費單', 'warning');
+                return;
+            }
+            openPrintPreview(selectedIds);
+        }
+
+        let currentPrintingIds = [];
+
+        function openPrintPreview(slipIds) {
+            currentPrintingIds = slipIds;
+            const targets = paymentSlips.filter(s => slipIds.includes(s.slipId));
+            const area = document.getElementById('print-area');
+
+            // 嚴格遵守規則：只顯示入帳資訊，不顯示療程識別碼、系統建議次數、調整原因、繳費單編號
+            area.innerHTML = targets.map((s, idx) => `
+                <div class="${idx > 0 ? 'mt-8 pt-8 border-t-2 border-dashed border-slate-300' : ''}">
+                    <!-- 院內抬頭 -->
+                    <div class="text-center mb-4">
+                        <h2 class="text-xl font-bold text-slate-900 tracking-wide">放射腫瘤部 自費繳費單</h2>
+                    </div>
+
+                    <!-- 醒目入帳資訊框 -->
+                    <div class="bg-blue-50 border-2 border-blue-600 rounded-lg p-3 mb-4 flex items-center justify-center gap-6">
+                        <span class="text-base font-bold text-blue-900">入帳資訊</span>
+                        <span class="text-lg font-extrabold text-blue-900 tracking-wider">科別：9998</span>
+                        <span class="text-lg font-extrabold text-blue-900 tracking-wider">診號：5701</span>
+                    </div>
+
+                    <!-- 病人基本資料 -->
+                    <div class="grid grid-cols-2 gap-y-2 text-sm mb-4 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                        <div><span class="text-slate-500">病歷號：</span><strong class="text-slate-900">${s.mrn}</strong></div>
+                        <div><span class="text-slate-500">病人姓名：</span><strong class="text-slate-900">${s.name}</strong></div>
+                        <div><span class="text-slate-500">主治醫師：</span><span class="text-slate-900">${s.doctor}</span></div>
+                        <div><span class="text-slate-500">開單時間：</span><span class="text-slate-900">${s.createdAt}</span></div>
+                        <div class="col-span-2"><span class="text-slate-500">開單人員：</span><span class="text-slate-900">${s.createdBy}</span></div>
+                    </div>
+
+                    <!-- 項目明細表 -->
+                    <table class="w-full text-sm border-collapse border border-slate-300 mb-4">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-700">
+                                <th class="border border-slate-300 p-2 text-left">治療技術</th>
+                                <th class="border border-slate-300 p-2 text-center">計價碼</th>
+                                <th class="border border-slate-300 p-2 text-left">治療日期</th>
+                                <th class="border border-slate-300 p-2 text-center">計價數量</th>
+                                <th class="border border-slate-300 p-2 text-right">金額</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="border border-slate-300 p-2 font-medium">${s.tech}</td>
+                                <td class="border border-slate-300 p-2 text-center font-mono">${s.code}</td>
+                                <td class="border border-slate-300 p-2 text-xs leading-relaxed">
+                                    ${s.dates.join('、')}
+                                </td>
+                                <td class="border border-slate-300 p-2 text-center font-semibold">${s.qty}</td>
+                                <td class="border border-slate-300 p-2 text-right font-bold">$${formatMoney(s.totalAmount)}</td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr class="bg-slate-50">
+                                <td colspan="4" class="border border-slate-300 p-2 text-right font-bold text-slate-700">應繳總金額 (新台幣)</td>
+                                <td class="border border-slate-300 p-2 text-right text-lg font-extrabold text-slate-900">$${formatMoney(s.totalAmount)}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            `).join('');
+
+            const modal = document.getElementById('print-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closePrintModal() {
+            const modal = document.getElementById('print-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function executePrint() {
+            currentPrintingIds.forEach(id => {
+                const s = paymentSlips.find(item => item.slipId === id);
+                if (s) {
+                    s.printed = true;
+                    s.updatedAfterPrint = false;
+                    s.selected = false;
+                }
+            });
+            window.print();
+            closePrintModal();
+            renderSlipsTable();
+            showToast('已完成列印標記', 'success');
+        }
+
+        // ======================== 頁籤 4：計價碼對照維護 ========================
+
+        function renderCodesTable() {
+            const tbody = document.getElementById('codes-table-body');
+            tbody.innerHTML = codeMappings.map((c, idx) => `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3.5 font-semibold text-slate-900">${c.tech}</td>
+                    <td class="p-3.5 font-mono text-slate-700">${c.code}</td>
+                    <td class="p-3.5 text-slate-600">${c.name}</td>
+                    <td class="p-3.5 text-right font-medium text-slate-900">$${formatMoney(c.price)}</td>
+                    <td class="p-3.5 text-slate-500 text-xs">${c.effectiveDate}</td>
+                    <td class="p-3.5 text-center">
+                        <button onclick="toggleCodeBillable(${idx})" class="px-3 py-1 rounded-full text-xs font-medium transition-colors ${c.billable ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}">
+                            ${c.billable ? '收費中' : '不收費'}
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function toggleCodeBillable(idx) {
+            codeMappings[idx].billable = !codeMappings[idx].billable;
+            const c = codeMappings[idx];
+            showToast(`已將 ${c.tech} (${c.code}) 設定為「${c.billable ? '收費' : '不收費'}」（管理者模擬）`, 'info');
+            renderCodesTable();
+        }
+
+        // 初始化渲染
+        window.addEventListener('DOMContentLoaded', () => {
+            weekDates = getMonToSatDates(
+                document.getElementById('filter-start').value,
+                document.getElementById('filter-end').value
+            );
+            applyDateRangeChange();
+            renderCodesTable();
+        });
+    </script>
+</body>
+</html>
